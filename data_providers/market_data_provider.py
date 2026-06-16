@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 import pandas as pd
 from data_providers.akshare_provider import AkshareProvider
 from data_providers.freshness import daily_bar_note, get_market_session, is_daily_bar_fresh
@@ -7,8 +8,9 @@ from storage.db import get_connection
 
 
 class MarketDataProvider:
-    def __init__(self, akshare_provider: AkshareProvider | None = None):
+    def __init__(self, akshare_provider: AkshareProvider | None = None, db_path: Path | None = None):
         self.akshare = akshare_provider or AkshareProvider()
+        self.db_path = db_path
 
     def get_stock_daily(self, symbol: str, name: str | None = None, force_refresh: bool = False) -> MarketDataResult:
         return self._get_daily(symbol, name, is_index=False, force_refresh=force_refresh)
@@ -41,7 +43,7 @@ class MarketDataProvider:
             )
 
     def _read_cache(self, symbol: str) -> pd.DataFrame:
-        with get_connection() as conn:
+        with self._connection() as conn:
             rows = conn.execute(
                 """
                 SELECT trade_date, open, high, low, close, volume, amount, updated_at
@@ -55,7 +57,7 @@ class MarketDataProvider:
 
     def _write_cache(self, symbol: str, name: str | None, df: pd.DataFrame, source: str) -> None:
         updated_at = datetime.now().isoformat(timespec="seconds")
-        with get_connection() as conn:
+        with self._connection() as conn:
             for _, row in df.iterrows():
                 conn.execute(
                     """
@@ -101,3 +103,6 @@ class MarketDataProvider:
             market_session=get_market_session(),
             daily_bar_note=daily_bar_note(data_status, latest_trade_date, updated_at),
         )
+
+    def _connection(self):
+        return get_connection(self.db_path) if self.db_path else get_connection()
