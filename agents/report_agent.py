@@ -1,5 +1,5 @@
 from datetime import datetime
-from data_providers.news_provider import NewsResult
+from schemas.news import NewsResult
 from schemas.agent_outputs import IndexOutput, NewsOutput, RiskOutput, StrategyOutput, TechnicalOutput
 from schemas.intent import UserIntent
 from schemas.market import DataStatus
@@ -63,7 +63,7 @@ class ReportAgent:
 日 K 状态提示：{stock_status.daily_bar_note}
 新闻数据来源：{news_result.source}
 新闻数据更新时间：{self._time(news_result.updated_at)}
-新闻数据状态：{news.data_status}{"；新闻模块当前为占位数据" if news.data_status == "mock" else ""}
+新闻数据状态：{news.data_status}{"；新闻模块当前为占位数据" if news.data_status == "mock" else ""}{"；当前使用缓存，消息面可能不是最新" if news.data_status == "cache" else ""}
 
 【指数环境】
 参考指数：{intent.selected_index_name or "未知"} {intent.selected_index_code or ""}。{intent.selected_index_note}
@@ -74,7 +74,7 @@ class ReportAgent:
 最新收盘：{technical.latest_close}；{technical.ma_summary}；ATR14：{technical.atr14}；MA20 偏离：{technical.close_to_ma20_pct}%；5 日收益：{technical.recent_5d_return}%；20 日收益：{technical.recent_20d_return}%；20 日波动率：{technical.volatility_20d}%。
 
 【新闻与公告】
-{news.trading_implication} {"当前新闻模块为占位数据，不作为真实交易依据。" if news.data_status == "mock" else ""} 重要事项：{news.important_events}；风险事项：{news.risk_events}。
+来源：{news.source}；更新时间：{news.updated_at or "未知"}；状态：{news.data_status}。{news.trading_implication} {"当前新闻模块为占位数据，不作为真实交易依据。" if news.data_status == "mock" else ""} 重要事项：{news.important_events}；风险事项：{news.risk_events}。
 
 【交易计划】
 买入区间：{technical.buy_zone}

@@ -11,9 +11,10 @@ class StrategyAgent:
                 confidence=0.0,
             )
 
-        if index.risk_level == "high" or technical.technical_rating in {"bearish", "neutral_bearish"}:
+        high_news_risk = news.risk_events and news.impact_score >= 4 and news.sentiment == "negative"
+        if index.risk_level == "high" or technical.technical_rating in {"bearish", "neutral_bearish"} or high_news_risk:
             decision = "wait"
-            summary = "指数或技术面风险偏高，优先等待。"
+            summary = "指数、技术面或公告消息风险偏高，优先等待。"
         elif technical.technical_rating in {"bullish", "neutral_bullish"}:
             decision = "conditional_buy"
             summary = "技术面具备条件型低吸观察价值，但必须等待价格和风险条件同时满足。"
@@ -37,16 +38,24 @@ class StrategyAgent:
             "指数风险升至高位",
             "出现真实重大负面公告",
         ]
-        if news.data_status == "real":
+        if news.data_status in {"real", "cache"}:
             buy_conditions.append("真实新闻未出现明确负面风险")
+            if news.data_status == "cache":
+                avoid_conditions.append("新闻/公告来自缓存，消息面可能不是最新")
         elif news.data_status == "mock":
             avoid_conditions.append("新闻模块尚未接入真实数据，消息面风险未充分验证")
         else:
             avoid_conditions.append("新闻数据不可用，消息面风险未知")
+        if high_news_risk:
+            avoid_conditions.append("存在高影响负面公告或新闻事件，需等待风险释放")
 
         confidence = min(technical.confidence, index.confidence)
         if news.data_status in {"mock", "unavailable"}:
             confidence -= 0.15
+        if news.data_status == "cache":
+            confidence -= 0.08
+        if high_news_risk:
+            confidence -= 0.1
         return StrategyOutput(
             decision=decision,
             summary=summary,

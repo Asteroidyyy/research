@@ -39,7 +39,10 @@ class NewsOutput(BaseModel):
     risk_events: list[str] = Field(default_factory=list)
     impact_score: int = 0
     trading_implication: str = ""
-    data_status: Literal["real", "mock", "unavailable"] = "unavailable"
+    data_status: Literal["real", "mock", "cache", "unavailable"] = "unavailable"
+    source: str = ""
+    updated_at: Optional[str] = None
+    has_announcements: bool = False
     confidence: float = 0.0
 
 
