@@ -1,5 +1,7 @@
 import streamlit as st
 from agents.workflow import AnalysisWorkflow
+from data_providers.market_data_provider import MarketDataProvider
+from data_providers.watchlist import get_watchlist_stocks
 from storage.db import init_db
 
 
@@ -22,7 +24,37 @@ refresh = col2.button("刷新当前股票数据")
 watchlist = col3.button("刷新自选股数据")
 
 if watchlist:
-    st.info("自选股批量刷新为 MVP 占位功能，后续版本接入 watchlist 配置。")
+    provider = MarketDataProvider()
+    rows = []
+    with st.spinner("正在刷新自选股数据..."):
+        for item in get_watchlist_stocks():
+            try:
+                result = provider.get_stock_daily(item["code"], item.get("name"), force_refresh=True)
+                rows.append(
+                    {
+                        "symbol": item["code"],
+                        "name": item.get("name", ""),
+                        "status": result.status.data_status,
+                        "source": result.status.source,
+                        "updated_at": result.status.updated_at.isoformat(timespec="seconds") if result.status.updated_at else "未知",
+                        "rows": len(result.data),
+                        "message": result.status.message,
+                    }
+                )
+            except Exception as exc:
+                rows.append(
+                    {
+                        "symbol": item["code"],
+                        "name": item.get("name", ""),
+                        "status": "error",
+                        "source": "unknown",
+                        "updated_at": "未知",
+                        "rows": 0,
+                        "message": str(exc),
+                    }
+                )
+    st.subheader("自选股刷新结果")
+    st.dataframe(rows, use_container_width=True)
 
 if start or refresh:
     if not query.strip() and not stock_code.strip():
@@ -58,4 +90,3 @@ if start or refresh:
                 st.json(agents.strategy.model_dump(mode="json"))
             with st.expander("RiskAgent 输出"):
                 st.json(agents.risk.model_dump(mode="json"))
-
