@@ -9,6 +9,9 @@ class DataStatus(BaseModel):
     updated_at: Optional[datetime] = None
     using_cache: bool = False
     data_status: Literal["fresh", "cache", "insufficient"] = "insufficient"
+    latest_trade_date: Optional[str] = None
+    market_session: Optional[str] = None
+    daily_bar_note: str = ""
     message: str = ""
 
 
@@ -19,4 +22,3 @@ class MarketDataResult(BaseModel):
     status: DataStatus
 
     model_config = {"arbitrary_types_allowed": True}
-

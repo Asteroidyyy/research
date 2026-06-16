@@ -1,7 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 import pandas as pd
-from config import MARKET_CACHE_TTL_HOURS
 from data_providers.akshare_provider import AkshareProvider
+from data_providers.freshness import daily_bar_note, get_market_session, is_daily_bar_fresh
 from schemas.market import DataStatus, MarketDataResult
 from storage.db import get_connection
 
@@ -82,11 +82,22 @@ class MarketDataProvider:
         if df is None or df.empty or "updated_at" not in df:
             return False
         latest_update = pd.to_datetime(df["updated_at"]).max().to_pydatetime()
-        return latest_update >= datetime.now() - timedelta(hours=MARKET_CACHE_TTL_HOURS)
+        latest_trade_date = str(df["trade_date"].max()) if "trade_date" in df else None
+        return is_daily_bar_fresh("cache", latest_trade_date, latest_update)
 
     def _status(self, source: str, df: pd.DataFrame, using_cache: bool, data_status: str) -> DataStatus:
         updated_at = None
+        latest_trade_date = None
         if df is not None and not df.empty and "updated_at" in df:
             updated_at = pd.to_datetime(df["updated_at"]).max().to_pydatetime()
-        return DataStatus(source=source, updated_at=updated_at, using_cache=using_cache, data_status=data_status)
-
+        if df is not None and not df.empty and "trade_date" in df:
+            latest_trade_date = str(df["trade_date"].max())
+        return DataStatus(
+            source=source,
+            updated_at=updated_at,
+            using_cache=using_cache,
+            data_status=data_status,
+            latest_trade_date=latest_trade_date,
+            market_session=get_market_session(),
+            daily_bar_note=daily_bar_note(data_status, latest_trade_date, updated_at),
+        )
