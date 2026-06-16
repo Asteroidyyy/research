@@ -25,13 +25,19 @@ streamlit run app.py
 - `DATABASE_PATH`: SQLite 数据库路径，默认 `data/cache/stock_research_agent.db`
 - `MARKET_CACHE_TTL_HOURS`: 行情缓存有效期小时数，默认 12
 - `DEFAULT_INDEX_CODE`: 默认指数代码，默认 `000001`
+- `USE_MOCK_NEWS`: 是否允许 mock 新闻，默认 `false`
+- `NEWS_CACHE_TTL_HOURS`: 新闻/公告缓存新鲜度小时数，默认 6
 
 ## 数据源
 
 - 行情数据优先使用 AkShare。
 - 如果 AkShare 拉取失败，会尝试读取 SQLite 旧缓存。
 - 如果缓存也不存在，系统返回“数据不足”，不会伪造行情。
-- 新闻模块第一版为占位 mock 数据，报告会明确标注“新闻模块当前为占位数据”。
+- 公告数据通过 AkShare 公告相关接口尝试获取，成功后写入 SQLite `news_items` 缓存。
+- 个股新闻通过 AkShare 个股新闻相关接口尝试获取；第三方接口可能不稳定，字段和可用性以运行时为准。
+- 如果真实公告/新闻获取失败，会优先读取 SQLite 缓存并标注 `data_status=cache`、`using_cache=True`。
+- 如果真实公告/新闻获取失败且没有缓存，会返回 `data_status=unavailable`，报告会自动降级为谨慎判断。
+- 只有设置 `USE_MOCK_NEWS=true` 时才允许返回 mock 新闻，且会明确标注 `data_status=mock`，不会伪装成真实新闻。
 
 ## Git 工作流
 
@@ -65,7 +71,7 @@ python -m pytest
 - 报告 metadata 保存意图、数据状态、Agent 输出、参考指数、最新收盘和最新交易日，便于复盘。
 
 当前没有接入真实 LLM API。所有 Agent 仍是本地规则版。
-新闻模块仍为 mock，占位数据不作为真实交易依据。
+新闻/公告源依赖第三方接口，可能出现 unavailable 或使用缓存；不可作为单独交易依据。
 
 ## 自选股配置
 
@@ -115,6 +121,26 @@ python scripts/list_reports.py --stock 300442
 ```
 
 输出字段包括 id、created_at、stock_code、stock_name、query、decision 和 risk_level。
+
+## 数据源审计
+
+```bash
+# 审计自选股行情、新闻/公告缓存和指数状态
+python scripts/audit_data_sources.py
+
+# 只审计指定股票
+python scripts/audit_data_sources.py --stock 300442
+```
+
+输出字段包括 symbol、name、data_type、latest、updated_at、source、status 和 message。
+
+## 报告历史对比
+
+```bash
+python scripts/compare_reports.py --stock 300442
+```
+
+比较同一股票最近两份报告，输出 decision、risk_level、latest_close、technical_rating、selected_index、主要风险标记，并给出变化说明。
 
 ## 后续计划
 

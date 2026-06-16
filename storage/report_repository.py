@@ -39,3 +39,7 @@ class ReportRepository:
                 (stock_code, limit),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def get_latest_by_stock(self, stock_code: str) -> dict[str, Any] | None:
+        rows = self.list_by_stock(stock_code, 1)
+        return rows[0] if rows else None

@@ -1,8 +1,11 @@
 import streamlit as st
 from agents.workflow import AnalysisWorkflow
 from data_providers.market_data_provider import MarketDataProvider
+from data_providers.news_provider import NewsProvider
+from data_providers.stock_mapping import resolve_stock
 from data_providers.watchlist import get_watchlist_stocks
 from storage.db import init_db
+from storage.report_repository import ReportRepository
 
 
 st.set_page_config(page_title="AI 股票交易研究 Agent MVP", layout="wide")
@@ -18,10 +21,11 @@ stock_code = st.text_input("股票代码（可选）", placeholder="例如：300
 period = st.selectbox("分析周期", ["短线", "中线"], index=0)
 risk_preference = st.selectbox("风险偏好", ["保守", "平衡", "激进"], index=1)
 
-col1, col2, col3 = st.columns(3)
+col1, col2, col3, col4 = st.columns(4)
 start = col1.button("开始分析", type="primary")
 refresh = col2.button("刷新当前股票数据")
 watchlist = col3.button("刷新自选股数据")
+refresh_news = col4.button("刷新新闻/公告")
 
 if watchlist:
     provider = MarketDataProvider()
@@ -55,6 +59,25 @@ if watchlist:
                 )
     st.subheader("自选股刷新结果")
     st.dataframe(rows, use_container_width=True)
+
+if refresh_news:
+    code, name = resolve_stock(query, stock_code.strip() or None)
+    if not code:
+        st.error("请输入可识别的股票代码或内置股票名称后再刷新新闻/公告。")
+    else:
+        result = NewsProvider().fetch(code, name, force_refresh=True)
+        st.subheader("新闻/公告刷新结果")
+        st.write(
+            {
+                "symbol": code,
+                "name": name or "",
+                "status": result.data_status,
+                "source": result.source,
+                "updated_at": result.updated_at.isoformat(timespec="seconds") if result.updated_at else "未知",
+                "rows": len(result.items),
+                "message": result.message,
+            }
+        )
 
 if start or refresh:
     if not query.strip() and not stock_code.strip():
@@ -91,3 +114,37 @@ if start or refresh:
                 st.json(agents.strategy.model_dump(mode="json"))
             with st.expander("RiskAgent 输出"):
                 st.json(agents.risk.model_dump(mode="json"))
+
+st.subheader("最近报告")
+repo = ReportRepository()
+recent_reports = repo.list_recent(5)
+if recent_reports:
+    st.dataframe(
+        [
+            {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "stock_code": row["stock_code"],
+                "stock_name": row["stock_name"],
+                "query": row["query"],
+            }
+            for row in recent_reports
+        ],
+        use_container_width=True,
+    )
+else:
+    st.caption("暂无历史报告。")
+
+current_code, _ = resolve_stock(query, stock_code.strip() or None)
+if current_code:
+    latest = repo.get_latest_by_stock(current_code)
+    if latest:
+        import json
+
+        metadata = json.loads(latest["metadata_json"])
+        strategy = metadata.get("agents", {}).get("strategy", {})
+        risk = metadata.get("agents", {}).get("risk", {})
+        st.caption(
+            f"当前股票上次报告：{latest['created_at']}；"
+            f"decision={strategy.get('decision', '未知')}；risk_level={risk.get('risk_level', '未知')}"
+        )
