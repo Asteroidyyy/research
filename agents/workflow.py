@@ -58,7 +58,7 @@ class AnalysisWorkflow:
             else:
                 intent.selected_index_note = f"参考指数 {selected_index['name']}({selected_index['code']}) 获取失败，且默认指数也不可用。"
 
-        news_result = self.news_provider.fetch(intent.stock_code or "", intent.stock_name)
+        news_result = self.news_provider.fetch(intent.stock_code or "", intent.stock_name, force_refresh=force_refresh)
 
         technical = self.technical_agent.analyze(stock_result.data)
         index = self.index_agent.analyze(index_result.data)
