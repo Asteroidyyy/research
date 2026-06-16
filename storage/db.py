@@ -43,4 +43,23 @@ def init_db(db_path: Path = DATABASE_PATH) -> None:
             )
             """
         )
-
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS news_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                stock_code TEXT,
+                stock_name TEXT,
+                title TEXT NOT NULL,
+                url TEXT,
+                source TEXT NOT NULL,
+                publish_time TEXT,
+                summary TEXT,
+                event_type TEXT,
+                sentiment TEXT,
+                impact_score INTEGER,
+                is_announcement INTEGER NOT NULL,
+                updated_at TEXT NOT NULL,
+                content_hash TEXT UNIQUE
+            )
+            """
+        )

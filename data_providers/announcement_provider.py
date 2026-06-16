@@ -1,0 +1,115 @@
+from datetime import datetime
+from typing import Any
+
+import pandas as pd
+
+from schemas.news import NewsItem, NewsResult
+
+
+class AnnouncementProvider:
+    source = "akshare_announcements"
+
+    def _ak(self):
+        import akshare as ak
+
+        return ak
+
+    def fetch_stock_announcements(self, stock_code: str, stock_name: str | None = None, limit: int = 20) -> NewsResult:
+        try:
+            raw, source = self._fetch_raw(stock_code)
+            items = _normalize_news_rows(raw, stock_code, stock_name, source, True, limit)
+            return NewsResult(
+                items=items,
+                source=source,
+                updated_at=datetime.now(),
+                data_status="real",
+                using_cache=False,
+                message="no announcements found" if not items else "",
+            )
+        except Exception as exc:
+            return NewsResult(
+                items=[],
+                source=self.source,
+                updated_at=datetime.now(),
+                data_status="unavailable",
+                using_cache=False,
+                message=f"announcement fetch failed: {str(exc)[:200]}",
+            )
+
+    def _fetch_raw(self, stock_code: str) -> tuple[pd.DataFrame, str]:
+        ak = self._ak()
+        attempts = [
+            ("akshare:stock_notice_report", "stock_notice_report", {"symbol": stock_code}),
+            ("akshare:stock_zh_a_disclosure_report_cninfo", "stock_zh_a_disclosure_report_cninfo", {"symbol": stock_code}),
+        ]
+        last_error: Exception | None = None
+        for source, func_name, kwargs in attempts:
+            func = getattr(ak, func_name, None)
+            if func is None:
+                continue
+            try:
+                raw = func(**kwargs)
+                if raw is None:
+                    return pd.DataFrame(), source
+                return raw, source
+            except TypeError:
+                try:
+                    raw = func(stock_code)
+                    return raw if raw is not None else pd.DataFrame(), source
+                except Exception as exc:
+                    last_error = exc
+            except Exception as exc:
+                last_error = exc
+        raise RuntimeError(last_error or "no supported AkShare announcement interface found")
+
+
+def _normalize_news_rows(
+    raw: pd.DataFrame,
+    stock_code: str,
+    stock_name: str | None,
+    source: str,
+    is_announcement: bool,
+    limit: int,
+) -> list[NewsItem]:
+    if raw is None or raw.empty:
+        return []
+    rows = raw.head(limit).to_dict("records")
+    items: list[NewsItem] = []
+    for row in rows:
+        title = _pick(row, ["公告标题", "title", "标题", "公告名称", "notice_title", "name"])
+        if not title:
+            continue
+        items.append(
+            NewsItem(
+                title=str(title),
+                url=_as_optional_str(_pick(row, ["url", "公告链接", "链接", "网址", "attach_url", "adjunctUrl"])),
+                source=source,
+                publish_time=_parse_time(_pick(row, ["公告日期", "publish_time", "发布时间", "日期", "公告时间", "notice_date"])),
+                summary=_as_optional_str(_pick(row, ["summary", "摘要", "内容"])),
+                stock_code=stock_code,
+                stock_name=stock_name,
+                is_announcement=is_announcement,
+                updated_at=datetime.now(),
+            )
+        )
+    return items
+
+
+def _pick(row: dict[str, Any], candidates: list[str]) -> Any:
+    for key in candidates:
+        if key in row and pd.notna(row[key]) and row[key] != "":
+            return row[key]
+    return None
+
+
+def _as_optional_str(value: Any) -> str | None:
+    return str(value) if value is not None else None
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if value is None or pd.isna(value):
+        return None
+    try:
+        return pd.to_datetime(value).to_pydatetime()
+    except Exception:
+        return None
