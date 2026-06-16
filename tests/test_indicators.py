@@ -34,5 +34,15 @@ def test_macd_output_fields():
 
 def test_basic_indicator_fields():
     df = add_basic_indicators(sample_df(80))
-    assert {"high_20", "low_20", "high_60", "low_60", "volume_mean_20"}.issubset(df.columns)
-
+    assert {
+        "high_20",
+        "low_20",
+        "high_60",
+        "low_60",
+        "volume_mean_20",
+        "atr14",
+        "close_to_ma20_pct",
+        "recent_5d_return",
+        "recent_20d_return",
+        "volatility_20d",
+    }.issubset(df.columns)

@@ -54,10 +54,67 @@ python -m pytest
 - 解析用户问题中的股票代码或内置股票名称。
 - 按需获取或读取缓存中的个股日 K 数据。
 - 获取或读取缓存中的主要指数日 K 数据。
+- 根据股票代码选择参考指数：创业板、科创 50、上证指数或沪深 300，并在失败时降级到上证指数。
+- 根据交易时段判断日 K 缓存新鲜度，并在报告中提示盘中/盘后/周末数据状态。
 - 计算 MA、MACD、RSI、近 20/60 日高低点、成交量均值、简单支撑压力。
+- 计算 ATR14、MA20 偏离、5/20 日收益和 20 日波动率。
 - 多 Agent 分工：任务调度、技术面、指数、新闻、策略、风控、报告。
 - Streamlit 本地页面。
 - SQLite 存储行情缓存和报告。
+- `config/watchlist.json` 管理自选股和参考指数，支持批量刷新。
+- 报告 metadata 保存意图、数据状态、Agent 输出、参考指数、最新收盘和最新交易日，便于复盘。
+
+当前没有接入真实 LLM API。所有 Agent 仍是本地规则版。
+新闻模块仍为 mock，占位数据不作为真实交易依据。
+
+## 自选股配置
+
+自选股配置位于：
+
+```bash
+config/watchlist.json
+```
+
+结构：
+
+```json
+{
+  "stocks": [{"code": "300442", "name": "润泽科技"}],
+  "indices": [{"code": "000001", "name": "上证指数"}]
+}
+```
+
+如果配置文件不存在，系统会使用内置默认自选股。
+
+## 数据刷新命令
+
+```bash
+# 刷新单只股票
+python scripts/update_data.py 300442
+
+# 刷新自选股
+python scripts/update_data.py --watchlist
+
+# 刷新指数
+python scripts/update_data.py --indices
+
+# 刷新自选股和指数
+python scripts/update_data.py --all
+```
+
+每次刷新会输出 symbol、name、status、source、updated_at 和 rows。
+
+## 报告查询命令
+
+```bash
+# 最近 10 条报告
+python scripts/list_reports.py
+
+# 指定股票报告
+python scripts/list_reports.py --stock 300442
+```
+
+输出字段包括 id、created_at、stock_code、stock_name、query、decision 和 risk_level。
 
 ## 后续计划
 
@@ -67,4 +124,3 @@ python -m pytest
 ## 风险免责声明
 
 市场有风险，交易需谨慎。本项目输出不构成任何证券投资建议、收益承诺或交易指令。用户需自行核验数据和结论，并承担交易风险。
-
