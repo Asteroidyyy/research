@@ -5,7 +5,7 @@ from agents.report_agent import ReportAgent
 from agents.risk_agent import RiskAgent
 from agents.strategy_agent import StrategyAgent
 from agents.technical_agent import TechnicalAgent
-from config import DEFAULT_INDEX_CODE
+from data_providers.index_selector import DEFAULT_INDEX, select_reference_index
 from data_providers.market_data_provider import MarketDataProvider
 from data_providers.news_provider import NewsProvider
 from schemas.report import FinalReport
@@ -39,8 +39,25 @@ class AnalysisWorkflow:
         if intent.status != "ok":
             return None, intent.message, None
 
+        selected_index = select_reference_index(intent.stock_code or "")
+        intent.selected_index_code = selected_index["code"]
+        intent.selected_index_name = selected_index["name"]
+
         stock_result = self.market.get_stock_daily(intent.stock_code or "", intent.stock_name, force_refresh=force_refresh)
-        index_result = self.market.get_index_daily(DEFAULT_INDEX_CODE, "上证指数", force_refresh=force_refresh)
+        index_result = self.market.get_index_daily(selected_index["code"], selected_index["name"], force_refresh=force_refresh)
+        if index_result.status.data_status == "insufficient" and selected_index["code"] != DEFAULT_INDEX["code"]:
+            fallback = self.market.get_index_daily(DEFAULT_INDEX["code"], DEFAULT_INDEX["name"], force_refresh=force_refresh)
+            if fallback.status.data_status != "insufficient":
+                intent.selected_index_note = (
+                    f"参考指数 {selected_index['name']}({selected_index['code']}) 获取失败，"
+                    f"已降级使用 {DEFAULT_INDEX['name']}({DEFAULT_INDEX['code']})。"
+                )
+                intent.selected_index_code = DEFAULT_INDEX["code"]
+                intent.selected_index_name = DEFAULT_INDEX["name"]
+                index_result = fallback
+            else:
+                intent.selected_index_note = f"参考指数 {selected_index['name']}({selected_index['code']}) 获取失败，且默认指数也不可用。"
+
         news_result = self.news_provider.fetch(intent.stock_code or "", intent.stock_name)
 
         technical = self.technical_agent.analyze(stock_result.data)
@@ -61,4 +78,3 @@ class AnalysisWorkflow:
         )
         report_id = self.report_repo.save(report)
         return report, None, report_id
-

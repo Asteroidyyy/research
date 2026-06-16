@@ -72,6 +72,7 @@ if start or refresh:
             st.error(error)
         elif report:
             st.success(f"分析完成，报告已保存到 SQLite，报告 ID：{report_id}")
+            st.caption(f"参考指数：{report.intent.selected_index_name} {report.intent.selected_index_code}。{report.intent.selected_index_note}")
             st.subheader("最终中文报告")
             st.markdown(report.report_text)
             st.caption(

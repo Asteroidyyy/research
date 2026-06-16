@@ -16,7 +16,12 @@ class AkshareProvider:
 
     def fetch_index_daily(self, symbol: str) -> pd.DataFrame:
         ak = self._ak()
-        ak_symbol = f"sh{symbol}" if symbol == "000001" else symbol
+        if symbol.startswith(("000", "688")):
+            ak_symbol = f"sh{symbol}"
+        elif symbol.startswith("399"):
+            ak_symbol = f"sz{symbol}"
+        else:
+            ak_symbol = symbol
         raw = ak.stock_zh_index_daily_em(symbol=ak_symbol)
         return self._normalize(raw)
 
@@ -53,4 +58,3 @@ class AkshareProvider:
             df[col] = pd.to_numeric(df[col], errors="coerce")
         df["updated_at"] = datetime.now().isoformat(timespec="seconds")
         return df.dropna(subset=["open", "high", "low", "close"]).sort_values("trade_date")
-
