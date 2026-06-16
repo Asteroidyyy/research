@@ -19,7 +19,11 @@ class FinalReport(BaseModel):
     index_data_status: DataStatus
     news_source: str
     news_updated_at: datetime
+    news_status: str = ""
+    selected_index_code: str | None = None
+    selected_index_name: str | None = None
+    latest_close: float | None = None
+    latest_trade_date: str | None = None
     agents: AgentBundle
     report_text: str
     created_at: datetime = Field(default_factory=datetime.now)
-

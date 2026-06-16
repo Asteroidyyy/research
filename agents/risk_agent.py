@@ -13,6 +13,10 @@ class RiskAgent:
             invalid.append("无止损不允许执行交易计划")
         if index.risk_level == "high":
             flags.append("大盘风险高")
+        if news.data_status == "mock":
+            flags.append("新闻模块尚未接入真实数据，消息面风险未充分验证。")
+        if news.data_status == "unavailable":
+            flags.append("新闻数据不可用，消息面风险未知")
         if news.sentiment == "negative":
             flags.append("新闻风险偏负面")
         if technical.technical_rating == "bearish":
@@ -45,4 +49,3 @@ class RiskAgent:
             invalid_conditions=invalid,
             final_warning="本报告仅用于交易研究辅助，不构成投资建议；任何交易必须设置止损并控制仓位。",
         )
-

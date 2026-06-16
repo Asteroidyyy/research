@@ -32,3 +32,10 @@ class ReportRepository:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_by_stock(self, stock_code: str, limit: int = 20) -> list[dict[str, Any]]:
+        with get_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM reports WHERE stock_code = ? ORDER BY created_at DESC LIMIT ?",
+                (stock_code, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]

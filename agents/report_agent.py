@@ -26,6 +26,11 @@ class ReportAgent:
             index_data_status=index_status,
             news_source=news_result.source,
             news_updated_at=news_result.updated_at,
+            news_status=news.data_status,
+            selected_index_code=intent.selected_index_code,
+            selected_index_name=intent.selected_index_name,
+            latest_close=technical.latest_close,
+            latest_trade_date=technical.latest_trade_date or stock_status.latest_trade_date,
             agents=AgentBundle(technical=technical, index=index, news=news, strategy=strategy, risk=risk),
             report_text=report_text,
         )
@@ -37,6 +42,7 @@ class ReportAgent:
             f"个股行情来源 {stock_status.source}，更新时间 {self._time(stock_status.updated_at)}。",
             f"指数行情来源 {index_status.source}，更新时间 {self._time(index_status.updated_at)}。",
             f"新闻状态 {news.data_status}。",
+            f"最新交易日 {technical.latest_trade_date or stock_status.latest_trade_date}，最新收盘 {technical.latest_close}。",
         ]
         guesses = [
             f"指数环境判断为 {index.market_state}。",
@@ -54,18 +60,21 @@ class ReportAgent:
 行情数据来源：{stock_status.source}
 行情数据更新时间：{self._time(stock_status.updated_at)}
 是否使用缓存：{"是" if stock_status.using_cache else "否"}
+日 K 状态提示：{stock_status.daily_bar_note}
 新闻数据来源：{news_result.source}
 新闻数据更新时间：{self._time(news_result.updated_at)}
 新闻数据状态：{news.data_status}{"；新闻模块当前为占位数据" if news.data_status == "mock" else ""}
 
 【指数环境】
+参考指数：{intent.selected_index_name or "未知"} {intent.selected_index_code or ""}。{intent.selected_index_note}
 {index.index_trend}。支撑：{index.support_levels}；压力：{index.resistance_levels}；风险级别：{index.risk_level}。{index.trading_implication}
 
 【个股技术面】
 趋势：{technical.trend}；支撑：{technical.support_levels}；压力：{technical.resistance_levels}；成交量：{technical.volume_price_relation}；技术评级：{technical.technical_rating}。
+最新收盘：{technical.latest_close}；{technical.ma_summary}；ATR14：{technical.atr14}；MA20 偏离：{technical.close_to_ma20_pct}%；5 日收益：{technical.recent_5d_return}%；20 日收益：{technical.recent_20d_return}%；20 日波动率：{technical.volatility_20d}%。
 
 【新闻与公告】
-{news.trading_implication} 重要事项：{news.important_events}；风险事项：{news.risk_events}。
+{news.trading_implication} {"当前新闻模块为占位数据，不作为真实交易依据。" if news.data_status == "mock" else ""} 重要事项：{news.important_events}；风险事项：{news.risk_events}。
 
 【交易计划】
 买入区间：{technical.buy_zone}
@@ -93,4 +102,3 @@ class ReportAgent:
         if not value:
             return "未知"
         return value.isoformat(timespec="seconds")
-

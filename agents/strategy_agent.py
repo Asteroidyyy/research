@@ -8,6 +8,7 @@ class StrategyAgent:
                 decision="data_insufficient",
                 summary="核心行情数据不足，不能生成有效交易计划。",
                 avoid_conditions=["个股行情或技术指标不足"],
+                confidence=0.0,
             )
 
         if index.risk_level == "high" or technical.technical_rating in {"bearish", "neutral_bearish"}:
@@ -26,20 +27,31 @@ class StrategyAgent:
 
         buy_zone = technical.buy_zone
         buy_text = f"回落至 {buy_zone[0]}-{buy_zone[1]} 且止跌企稳" if len(buy_zone) == 2 else "等待支撑位确认"
+        buy_conditions = [
+            buy_text,
+            "指数环境不继续走弱",
+            "成交量未出现放量破位",
+        ]
+        avoid_conditions = [
+            "跌破止损位仍不收回",
+            "指数风险升至高位",
+            "出现真实重大负面公告",
+        ]
+        if news.data_status == "real":
+            buy_conditions.append("真实新闻未出现明确负面风险")
+        elif news.data_status == "mock":
+            avoid_conditions.append("新闻模块尚未接入真实数据，消息面风险未充分验证")
+        else:
+            avoid_conditions.append("新闻数据不可用，消息面风险未知")
+
+        confidence = min(technical.confidence, index.confidence)
+        if news.data_status in {"mock", "unavailable"}:
+            confidence -= 0.15
         return StrategyOutput(
             decision=decision,
             summary=summary,
-            buy_conditions=[
-                buy_text,
-                "指数环境不继续走弱",
-                "成交量未出现放量破位",
-                "新闻未出现明确负面风险",
-            ],
-            avoid_conditions=[
-                "跌破止损位仍不收回",
-                "指数风险升至高位",
-                "出现真实重大负面公告",
-            ],
+            buy_conditions=buy_conditions,
+            avoid_conditions=avoid_conditions,
             position_plan=PositionPlan(initial_position="试仓 10%-20%" if decision == "conditional_buy" else "暂不新增仓位", max_position=max_position),
             sell_plan=SellPlan(reduce_zone=technical.resistance_levels, stop_loss=technical.stop_loss),
             target=technical.resistance_levels,
@@ -48,5 +60,5 @@ class StrategyAgent:
                 "neutral": "围绕支撑与压力震荡，等待方向确认，避免频繁追涨杀跌。",
                 "weak": "跌破支撑或止损位，执行减仓或退出，等待重新企稳。",
             },
+            confidence=round(max(confidence, 0.0), 2),
         )
-

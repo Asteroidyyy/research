@@ -4,6 +4,14 @@ from pydantic import BaseModel, Field
 
 class TechnicalOutput(BaseModel):
     trend: str = "数据不足"
+    latest_close: Optional[float] = None
+    latest_trade_date: Optional[str] = None
+    ma_summary: str = ""
+    atr14: Optional[float] = None
+    close_to_ma20_pct: Optional[float] = None
+    recent_5d_return: Optional[float] = None
+    recent_20d_return: Optional[float] = None
+    volatility_20d: Optional[float] = None
     support_levels: list[float] = Field(default_factory=list)
     resistance_levels: list[float] = Field(default_factory=list)
     key_level: Optional[float] = None
@@ -54,6 +62,7 @@ class StrategyOutput(BaseModel):
     sell_plan: SellPlan = Field(default_factory=SellPlan)
     target: list[float] = Field(default_factory=list)
     scenarios: dict[str, str] = Field(default_factory=lambda: {"strong": "", "neutral": "", "weak": ""})
+    confidence: float = 0.0
 
 
 class RiskOutput(BaseModel):
@@ -63,4 +72,3 @@ class RiskOutput(BaseModel):
     revised_position: str = ""
     invalid_conditions: list[str] = Field(default_factory=list)
     final_warning: str = ""
-
