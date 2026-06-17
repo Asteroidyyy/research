@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 
 class TechnicalOutput(BaseModel):
+    period: str = "短线"
     trend: str = "数据不足"
     latest_close: Optional[float] = None
     latest_trade_date: Optional[str] = None
@@ -20,6 +21,7 @@ class TechnicalOutput(BaseModel):
     buy_zone: list[float] = Field(default_factory=list)
     stop_loss: Optional[float] = None
     reasoning: list[str] = Field(default_factory=list)
+    period_note: str = ""
     confidence: float = 0.0
 
 
@@ -57,6 +59,8 @@ class SellPlan(BaseModel):
 
 
 class StrategyOutput(BaseModel):
+    period: str = "短线"
+    risk_preference: str = "平衡"
     decision: Literal["conditional_buy", "hold", "avoid", "wait", "data_insufficient"] = "data_insufficient"
     summary: str = ""
     buy_conditions: list[str] = Field(default_factory=list)
@@ -65,6 +69,8 @@ class StrategyOutput(BaseModel):
     sell_plan: SellPlan = Field(default_factory=SellPlan)
     target: list[float] = Field(default_factory=list)
     scenarios: dict[str, str] = Field(default_factory=lambda: {"strong": "", "neutral": "", "weak": ""})
+    period_note: str = ""
+    risk_profile_note: str = ""
     confidence: float = 0.0
 
 
@@ -74,4 +80,5 @@ class RiskOutput(BaseModel):
     revised_decision: str = ""
     revised_position: str = ""
     invalid_conditions: list[str] = Field(default_factory=list)
+    risk_profile_note: str = ""
     final_warning: str = ""

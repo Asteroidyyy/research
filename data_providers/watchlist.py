@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from config import BASE_DIR
+from config import WATCHLIST_PATH
 
 
 DEFAULT_WATCHLIST: dict[str, list[dict[str, str]]] = {
@@ -24,7 +24,7 @@ DEFAULT_WATCHLIST: dict[str, list[dict[str, str]]] = {
 
 
 def load_watchlist(path: str | Path | None = None) -> dict[str, list[dict[str, str]]]:
-    watchlist_path = Path(path) if path else BASE_DIR / "config" / "watchlist.json"
+    watchlist_path = Path(path) if path else WATCHLIST_PATH
     if not watchlist_path.exists():
         return DEFAULT_WATCHLIST
 

@@ -26,4 +26,8 @@ class FinalReport(BaseModel):
     latest_trade_date: str | None = None
     agents: AgentBundle
     report_text: str
+    rule_report_text: str | None = None
+    llm_enabled: bool = False
+    llm_success: bool = False
+    llm_warning: str = ""
     created_at: datetime = Field(default_factory=datetime.now)

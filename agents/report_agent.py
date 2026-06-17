@@ -1,4 +1,7 @@
 from datetime import datetime
+import config
+from llm.client import LLMClient
+from llm.schemas import LLMResult
 from schemas.news import NewsResult
 from schemas.agent_outputs import IndexOutput, NewsOutput, RiskOutput, StrategyOutput, TechnicalOutput
 from schemas.intent import UserIntent
@@ -7,6 +10,9 @@ from schemas.report import AgentBundle, FinalReport
 
 
 class ReportAgent:
+    def __init__(self, llm_client: LLMClient | None = None):
+        self.llm_client = llm_client or LLMClient()
+
     def build(
         self,
         intent: UserIntent,
@@ -19,7 +25,26 @@ class ReportAgent:
         strategy: StrategyOutput,
         risk: RiskOutput,
     ) -> FinalReport:
-        report_text = self._render(intent, stock_status, index_status, news_result, technical, index, news, strategy, risk)
+        rule_report_text = self._render(intent, stock_status, index_status, news_result, technical, index, news, strategy, risk)
+        llm_result = LLMResult(enabled=False, success=False, warning="LLM disabled")
+        if config.USE_LLM:
+            llm_result = self.llm_client.enhance_report(
+                {
+                    "rule_report_text": rule_report_text,
+                    "intent": intent.model_dump(mode="json"),
+                    "stock_data_status": stock_status.model_dump(mode="json"),
+                    "index_data_status": index_status.model_dump(mode="json"),
+                    "news_items": [item.model_dump(mode="json") for item in news_result.items[:10]],
+                    "agents": {
+                        "technical": technical.model_dump(mode="json"),
+                        "index": index.model_dump(mode="json"),
+                        "news": news.model_dump(mode="json"),
+                        "strategy": strategy.model_dump(mode="json"),
+                        "risk": risk.model_dump(mode="json"),
+                    },
+                }
+            )
+        report_text = llm_result.enhancement.report_text if llm_result.success and llm_result.enhancement else rule_report_text
         return FinalReport(
             intent=intent,
             stock_data_status=stock_status,
@@ -33,6 +58,10 @@ class ReportAgent:
             latest_trade_date=technical.latest_trade_date or stock_status.latest_trade_date,
             agents=AgentBundle(technical=technical, index=index, news=news, strategy=strategy, risk=risk),
             report_text=report_text,
+            rule_report_text=rule_report_text,
+            llm_enabled=llm_result.enabled,
+            llm_success=llm_result.success,
+            llm_warning=llm_result.warning,
         )
 
     def _render(self, intent, stock_status, index_status, news_result, technical, index, news, strategy, risk) -> str:
@@ -77,6 +106,8 @@ class ReportAgent:
 来源：{news.source}；更新时间：{news.updated_at or "未知"}；状态：{news.data_status}。{news.trading_implication} {"当前新闻模块为占位数据，不作为真实交易依据。" if news.data_status == "mock" else ""} 重要事项：{news.important_events}；风险事项：{news.risk_events}。
 
 【交易计划】
+分析周期：{intent.period}。{strategy.period_note}
+风险偏好：{intent.risk_preference}。{strategy.risk_profile_note} {risk.risk_profile_note}
 买入区间：{technical.buy_zone}
 加仓条件：{strategy.buy_conditions}
 减仓条件：{strategy.sell_plan.reduce_zone}

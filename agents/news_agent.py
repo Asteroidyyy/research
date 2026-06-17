@@ -1,10 +1,6 @@
+from analysis.news_classifier import NEGATIVE_KEYWORDS, POSITIVE_KEYWORDS, NEUTRAL_KEYWORDS, classify_news_item
 from schemas.news import NewsItem, NewsResult
 from schemas.agent_outputs import NewsOutput
-
-
-NEGATIVE_KEYWORDS = ["减持", "解禁", "监管", "问询", "处罚", "诉讼", "亏损", "业绩下滑", "终止", "违约", "立案"]
-POSITIVE_KEYWORDS = ["回购", "增持", "中标", "订单", "合同", "业绩增长", "预增", "分红", "并购", "重组", "股权激励", "战略合作"]
-NEUTRAL_KEYWORDS = ["调研", "投资者关系", "日常经营", "董事会", "股东大会"]
 
 
 class NewsAgent:
@@ -46,10 +42,11 @@ class NewsAgent:
         has_announcements = any(item.is_announcement for item in news.items)
 
         for item in news.items:
-            event = _classify_item(item)
-            if not event:
+            classified = classify_news_item(item)
+            if not classified.event_type or classified.sentiment == "unknown":
                 continue
-            label, sentiment = event
+            label = classified.event_type
+            sentiment = classified.sentiment
             text = f"{'公告' if item.is_announcement else '新闻'}：{label} - {item.title}"
             important_events.append(text)
             if sentiment == "negative":
@@ -69,7 +66,8 @@ class NewsAgent:
         else:
             sentiment = "unknown"
 
-        impact_score = min(5, negative_hits * 2 + positive_hits + (1 if has_announcements and important_events else 0))
+        classified_scores = [classify_news_item(item).impact_score for item in news.items]
+        impact_score = min(5, max(classified_scores or [0], default=0) + negative_hits + (1 if positive_hits else 0))
         if risk_events and any(keyword in " ".join(risk_events) for keyword in ["减持", "解禁", "问询", "处罚", "监管"]):
             impact_score = max(impact_score, 4)
 
@@ -89,17 +87,10 @@ class NewsAgent:
 
 
 def _classify_item(item: NewsItem) -> tuple[str, str] | None:
-    text = f"{item.title} {item.summary or ''}"
-    for keyword in NEGATIVE_KEYWORDS:
-        if keyword in text:
-            return keyword, "negative"
-    for keyword in POSITIVE_KEYWORDS:
-        if keyword in text:
-            return keyword, "positive"
-    for keyword in NEUTRAL_KEYWORDS:
-        if keyword in text:
-            return keyword, "neutral"
-    return None
+    classified = classify_news_item(item)
+    if not classified.event_type or classified.sentiment == "unknown":
+        return None
+    return classified.event_type, classified.sentiment
 
 
 def _time(value) -> str | None:

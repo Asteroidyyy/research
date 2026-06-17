@@ -5,7 +5,62 @@ from data_providers.news_provider import NewsProvider
 from data_providers.stock_mapping import resolve_stock
 from data_providers.watchlist import get_watchlist_stocks
 from storage.db import init_db
+from storage.news_repository import NewsRepository
 from storage.report_repository import ReportRepository
+
+
+def _render_news_items(code: str, name: str | None, fallback_status: str) -> None:
+    if not code:
+        st.caption("当前无可用真实新闻/公告数据。")
+        return
+    only_announcements = st.checkbox("只看公告", value=False)
+    only_risk = st.checkbox("只看风险事件", value=False)
+    include_cache = st.checkbox("包含缓存数据", value=True)
+
+    items = NewsRepository().get_recent_news_items(
+        code,
+        days=30,
+        only_announcements=only_announcements,
+        only_risk_events=only_risk,
+        limit=10,
+    )
+    result_status = "cache" if items and include_cache else fallback_status
+    if not include_cache:
+        items = []
+
+    if not items:
+        st.caption("当前无可用真实新闻/公告数据。")
+        if fallback_status == "mock":
+            st.warning("当前为 mock，占位数据，不作为真实交易依据。")
+        elif fallback_status == "cache":
+            st.info("当前展示为缓存数据。")
+        return
+
+    if result_status == "cache":
+        st.info("当前展示为缓存数据。")
+    elif result_status == "mock":
+        st.warning("当前为 mock，占位数据，不作为真实交易依据。")
+
+    rows = []
+    for item in items:
+        rows.append(
+            {
+                "publish_time": item.publish_time.isoformat(timespec="seconds") if item.publish_time else "",
+                "source": item.source,
+                "title": item.title,
+                "is_announcement": item.is_announcement,
+                "event_type": item.event_type or "",
+                "sentiment": item.sentiment,
+                "impact_score": item.impact_score,
+                "data_status": result_status,
+                "using_cache": result_status == "cache",
+                "url": item.url or "",
+            }
+        )
+    st.dataframe(rows, use_container_width=True)
+    for row in rows:
+        if row["url"]:
+            st.markdown(f"[{row['title']}]({row['url']})")
 
 
 st.set_page_config(page_title="AI 股票交易研究 Agent MVP", layout="wide")
@@ -96,8 +151,16 @@ if start or refresh:
         elif report:
             st.success(f"分析完成，报告已保存到 SQLite，报告 ID：{report_id}")
             st.caption(f"参考指数：{report.intent.selected_index_name} {report.intent.selected_index_code}。{report.intent.selected_index_note}")
+            st.caption(
+                f"LLM 解释层：{'启用' if report.llm_enabled else '关闭'}；"
+                f"状态：{'成功' if report.llm_success else '规则版报告'}"
+                f"{'；' + report.llm_warning if report.llm_warning else ''}"
+            )
             st.subheader("最终中文报告")
             st.markdown(report.report_text)
+            if report.llm_enabled and report.rule_report_text and report.report_text != report.rule_report_text:
+                with st.expander("规则版原始报告"):
+                    st.markdown(report.rule_report_text)
             st.caption(
                 f"行情更新时间：{report.stock_data_status.updated_at or '未知'}；"
                 f"是否使用缓存：{'是' if report.stock_data_status.using_cache else '否'}"
@@ -114,6 +177,9 @@ if start or refresh:
                 st.json(agents.strategy.model_dump(mode="json"))
             with st.expander("RiskAgent 输出"):
                 st.json(agents.risk.model_dump(mode="json"))
+
+            with st.expander("新闻/公告原始条目"):
+                _render_news_items(report.intent.stock_code or "", report.intent.stock_name, report.news_status)
 
 st.subheader("最近报告")
 repo = ReportRepository()

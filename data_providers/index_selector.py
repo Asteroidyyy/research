@@ -1,4 +1,7 @@
-DEFAULT_INDEX = {"code": "000001", "name": "上证指数"}
+from config import DEFAULT_INDEX_CODE, DEFAULT_INDEX_NAME
+
+
+DEFAULT_INDEX = {"code": DEFAULT_INDEX_CODE, "name": DEFAULT_INDEX_NAME}
 
 
 def select_reference_index(stock_code: str) -> dict[str, str]:

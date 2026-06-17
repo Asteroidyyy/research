@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 import pandas as pd
+from config import MARKET_CACHE_TTL_HOURS
 from data_providers.akshare_provider import AkshareProvider
 from data_providers.freshness import daily_bar_note, get_market_session, is_daily_bar_fresh
 from schemas.market import DataStatus, MarketDataResult
@@ -84,6 +85,8 @@ class MarketDataProvider:
         if df is None or df.empty or "updated_at" not in df:
             return False
         latest_update = pd.to_datetime(df["updated_at"]).max().to_pydatetime()
+        if (datetime.now() - latest_update).total_seconds() > MARKET_CACHE_TTL_HOURS * 3600:
+            return False
         latest_trade_date = str(df["trade_date"].max()) if "trade_date" in df else None
         return is_daily_bar_fresh("cache", latest_trade_date, latest_update)
 

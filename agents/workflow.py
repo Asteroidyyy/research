@@ -60,11 +60,11 @@ class AnalysisWorkflow:
 
         news_result = self.news_provider.fetch(intent.stock_code or "", intent.stock_name, force_refresh=force_refresh)
 
-        technical = self.technical_agent.analyze(stock_result.data)
+        technical = self.technical_agent.analyze(stock_result.data, intent.period)
         index = self.index_agent.analyze(index_result.data)
         news = self.news_agent.analyze(news_result)
-        strategy = self.strategy_agent.generate(technical, index, news, risk_preference)
-        risk = self.risk_agent.check(technical, index, news, strategy)
+        strategy = self.strategy_agent.generate(technical, index, news, risk_preference, intent.period)
+        risk = self.risk_agent.check(technical, index, news, strategy, risk_preference)
         report = self.report_agent.build(
             intent=intent,
             stock_status=stock_result.status,

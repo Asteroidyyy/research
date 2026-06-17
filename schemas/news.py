@@ -30,3 +30,6 @@ class NewsResult(BaseModel):
     data_status: NewsDataStatus = "unavailable"
     using_cache: bool = False
     message: str = ""
+    raw_columns: Optional[list[str]] = None
+    provider_errors: list[str] = Field(default_factory=list)
+    diagnostics: Optional[dict] = None

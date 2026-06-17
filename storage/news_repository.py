@@ -2,7 +2,10 @@ import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from analysis.news_classifier import classify_news_item, classify_news_items
+from config import NEWS_CACHE_DAYS
 from schemas.news import NewsItem, NewsResult
+from data_providers.news_filter import sort_news_items
 from storage.db import get_connection
 
 
@@ -12,8 +15,9 @@ class NewsRepository:
 
     def save_news_items(self, items: list[NewsItem]) -> int:
         saved = 0
+        classified_items = classify_news_items(items)
         with self._connection() as conn:
-            for item in items:
+            for item in classified_items:
                 content_hash = news_content_hash(item)
                 cur = conn.execute(
                     """
@@ -41,20 +45,8 @@ class NewsRepository:
                 saved += cur.rowcount
         return saved
 
-    def get_recent_news(self, stock_code: str, days: int = 7, include_announcements: bool = True) -> NewsResult:
-        since = datetime.now() - timedelta(days=days)
-        query = """
-            SELECT * FROM news_items
-            WHERE stock_code = ? AND updated_at >= ?
-        """
-        params: list = [stock_code, since.isoformat(timespec="seconds")]
-        if not include_announcements:
-            query += " AND is_announcement = 0"
-        query += " ORDER BY COALESCE(publish_time, updated_at) DESC"
-
-        with self._connection() as conn:
-            rows = conn.execute(query, params).fetchall()
-        items = [_row_to_item(row) for row in rows]
+    def get_recent_news(self, stock_code: str, days: int = NEWS_CACHE_DAYS, include_announcements: bool = True) -> NewsResult:
+        items = self.get_recent_news_items(stock_code, days, include_announcements, limit=100)
         updated_at = max((item.updated_at for item in items), default=None)
         return NewsResult(
             items=items,
@@ -64,6 +56,58 @@ class NewsRepository:
             using_cache=bool(items),
             message="loaded from news cache" if items else "no cached news found",
         )
+
+    def get_recent_news_items(
+        self,
+        stock_code: str,
+        days: int = NEWS_CACHE_DAYS,
+        include_announcements: bool = True,
+        only_announcements: bool = False,
+        only_risk_events: bool = False,
+        limit: int = 20,
+    ) -> list[NewsItem]:
+        since = datetime.now() - timedelta(days=days)
+        query = """
+            SELECT * FROM news_items
+            WHERE stock_code = ? AND updated_at >= ?
+        """
+        params: list = [stock_code, since.isoformat(timespec="seconds")]
+        if only_announcements:
+            query += " AND is_announcement = 1"
+        elif not include_announcements:
+            query += " AND is_announcement = 0"
+        if only_risk_events:
+            query += " AND sentiment = 'negative'"
+        query += " ORDER BY is_announcement DESC, COALESCE(publish_time, updated_at) DESC LIMIT ?"
+        params.append(limit)
+
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return sort_news_items([_row_to_item(row) for row in rows])
+
+    def get_news_stats(self, stock_code: str) -> dict:
+        all_items = self.get_recent_news_items(stock_code, days=3650, limit=10000)
+        last_7 = datetime.now() - timedelta(days=7)
+        last_30 = datetime.now() - timedelta(days=30)
+        source_counts: dict[str, int] = {}
+        for item in all_items:
+            source_counts[item.source] = source_counts.get(item.source, 0) + 1
+        latest_publish_time = max((item.publish_time or item.updated_at for item in all_items), default=None)
+        latest_announcement_time = max(
+            (item.publish_time or item.updated_at for item in all_items if item.is_announcement),
+            default=None,
+        )
+        return {
+            "total_count": len(all_items),
+            "news_count_7d": sum(1 for item in all_items if not item.is_announcement and (item.publish_time or item.updated_at) >= last_7),
+            "announcement_count_30d": sum(1 for item in all_items if item.is_announcement and (item.publish_time or item.updated_at) >= last_30),
+            "latest_publish_time": latest_publish_time,
+            "latest_announcement_time": latest_announcement_time,
+            "source_counts": source_counts,
+            "risk_event_count": sum(1 for item in all_items if item.sentiment == "negative"),
+            "positive_event_count": sum(1 for item in all_items if item.sentiment == "positive"),
+            "neutral_event_count": sum(1 for item in all_items if item.sentiment == "neutral"),
+        }
 
     def _connection(self):
         return get_connection(self.db_path) if self.db_path else get_connection()
@@ -91,7 +135,7 @@ def deduplicate_news_items(items: list[NewsItem]) -> list[NewsItem]:
 
 
 def _row_to_item(row) -> NewsItem:
-    return NewsItem(
+    item = NewsItem(
         title=row["title"],
         url=row["url"],
         source=row["source"],
@@ -105,6 +149,9 @@ def _row_to_item(row) -> NewsItem:
         is_announcement=bool(row["is_announcement"]),
         updated_at=_parse_time(row["updated_at"]) or datetime.now(),
     )
+    if not item.event_type or item.sentiment == "unknown" or not item.impact_score:
+        return classify_news_item(item)
+    return item
 
 
 def _time(value: datetime | None) -> str | None:
