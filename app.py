@@ -63,6 +63,25 @@ def _render_news_items(code: str, name: str | None, fallback_status: str) -> Non
             st.markdown(f"[{row['title']}]({row['url']})")
 
 
+def _render_data_quality(report) -> None:
+    quality = report.data_quality
+    st.subheader("数据来源与质量")
+    st.write(
+        {
+            "个股行情": f"{quality.stock_market_status} / {quality.stock_market_source}",
+            "指数行情": f"{quality.index_market_status} / {quality.index_market_source}",
+            "新闻来源": f"{quality.news_source_status} / {quality.news_source}",
+            "公告状态": quality.announcement_source_status,
+            "K线范围": f"{quality.kline_start_date or '未知'} 至 {quality.kline_end_date or '未知'}",
+            "最近新闻": quality.latest_news_publish_time or "未知",
+            "最近公告": quality.latest_announcement_publish_time or "未知",
+            "是否使用缓存": "是" if report.stock_data_status.using_cache or report.news_status == "cache" else "否",
+        }
+    )
+    if quality.warnings:
+        st.warning("；".join(quality.warnings))
+
+
 st.set_page_config(page_title="AI 股票交易研究 Agent MVP", layout="wide")
 st.title("AI 股票交易研究 Agent MVP")
 
@@ -156,6 +175,7 @@ if start or refresh:
                 f"状态：{'成功' if report.llm_success else '规则版报告'}"
                 f"{'；' + report.llm_warning if report.llm_warning else ''}"
             )
+            _render_data_quality(report)
             st.subheader("最终中文报告")
             st.markdown(report.report_text)
             if report.llm_enabled and report.rule_report_text and report.report_text != report.rule_report_text:

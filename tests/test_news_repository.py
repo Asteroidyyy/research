@@ -44,6 +44,62 @@ def test_get_recent_news_items_only_risk_events(tmp_path):
     assert items[0].sentiment == "negative"
 
 
+def test_recent_news_uses_publish_time_before_updated_at(tmp_path):
+    repo = make_repo(tmp_path)
+    now = datetime.now()
+    repo.save_news_items(
+        [
+            NewsItem(
+                title="几年前公告",
+                source="ak",
+                stock_code="300442",
+                publish_time=now - timedelta(days=1000),
+                updated_at=now,
+            ),
+            NewsItem(
+                title="近期公告",
+                source="ak",
+                stock_code="300442",
+                publish_time=now - timedelta(days=3),
+                updated_at=now - timedelta(days=3),
+            ),
+        ]
+    )
+    titles = [item.title for item in repo.get_recent_news_items("300442", days=30)]
+    assert "近期公告" in titles
+    assert "几年前公告" not in titles
+
+
+def test_recent_news_falls_back_to_updated_at_when_publish_time_missing(tmp_path):
+    repo = make_repo(tmp_path)
+    now = datetime.now()
+    repo.save_news_items(
+        [
+            NewsItem(title="无发布时间但近期更新", source="ak", stock_code="300442", updated_at=now),
+            NewsItem(title="无发布时间且很旧", source="ak", stock_code="300442", updated_at=now - timedelta(days=100)),
+        ]
+    )
+    titles = [item.title for item in repo.get_recent_news_items("300442", days=30)]
+    assert "无发布时间但近期更新" in titles
+    assert "无发布时间且很旧" not in titles
+
+
+def test_recent_news_falls_back_to_updated_at_when_publish_time_invalid(tmp_path):
+    repo = make_repo(tmp_path)
+    now = datetime.now()
+    with repo._connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO news_items
+            (stock_code, title, source, publish_time, is_announcement, updated_at, content_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            ("300442", "坏日期新闻", "ak", "not-a-date", 0, now.isoformat(timespec="seconds"), "bad-date"),
+        )
+    titles = [item.title for item in repo.get_recent_news_items("300442", days=30)]
+    assert "坏日期新闻" in titles
+
+
 def test_get_news_stats(tmp_path):
     repo = make_repo(tmp_path)
     now = datetime.now()

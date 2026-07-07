@@ -19,15 +19,20 @@ class NewsAgent:
             )
         if news.data_status == "unavailable":
             return NewsOutput(
-                trading_implication="未获取到真实新闻或公告数据，消息面未验证。",
+                trading_implication="新闻源不可用，新闻面分析可信度降低。",
                 data_status="unavailable",
                 source=news.source,
                 updated_at=_time(news.updated_at),
                 confidence=0.0,
             )
         if not news.items:
+            implication = "近 30 天未检索到有效新闻/公告。"
+            if news.diagnostics and news.diagnostics.get("stale_filtered_count"):
+                implication = "存在新闻/公告，但发布时间较早，未纳入近期事件判断。"
+            elif news.diagnostics and news.diagnostics.get("real_empty"):
+                implication = "真实新闻/公告源返回为空，近 30 天未检索到有效新闻/公告。"
             return NewsOutput(
-                trading_implication="未获取到新闻或公告条目。",
+                trading_implication=implication,
                 data_status=news.data_status,
                 source=news.source,
                 updated_at=_time(news.updated_at),
@@ -72,12 +77,15 @@ class NewsAgent:
             impact_score = max(impact_score, 4)
 
         status_text = "真实数据" if news.data_status == "real" else "缓存数据"
+        implication = f"新闻/公告基于{status_text}识别事件影响，不直接作为买卖依据。"
+        if news.diagnostics and news.diagnostics.get("fallback") == "real_empty_cache_fallback":
+            implication = "真实新闻/公告源返回为空，当前使用缓存内容辅助判断，消息面可能不是最新。"
         return NewsOutput(
             sentiment=sentiment,
             important_events=important_events or [item.title for item in news.items[:5]],
             risk_events=risk_events,
             impact_score=impact_score,
-            trading_implication=f"新闻/公告基于{status_text}识别事件影响，不直接作为买卖依据。",
+            trading_implication=implication,
             data_status=news.data_status,
             source=news.source,
             updated_at=_time(news.updated_at),

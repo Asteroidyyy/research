@@ -16,7 +16,7 @@ class AnnouncementProvider:
 
     def fetch_stock_announcements(self, stock_code: str, stock_name: str | None = None, limit: int = 20) -> NewsResult:
         try:
-            raw, source, errors = self._fetch_raw(stock_code)
+            raw, source, errors = self._fetch_raw(stock_code, stock_name, limit)
             items = _normalize_news_rows(raw, stock_code, stock_name, source, True, limit)
             return NewsResult(
                 items=items,
@@ -24,7 +24,7 @@ class AnnouncementProvider:
                 updated_at=datetime.now(),
                 data_status="real",
                 using_cache=False,
-                message="no announcements found" if not items else "",
+                message="no valid announcements found" if not items else "",
                 raw_columns=_raw_columns(raw),
                 provider_errors=errors,
                 diagnostics={"raw_count": len(raw) if raw is not None else 0},
@@ -40,35 +40,40 @@ class AnnouncementProvider:
                 provider_errors=[str(exc)[:500]],
             )
 
-    def _fetch_raw(self, stock_code: str) -> tuple[pd.DataFrame, str, list[str]]:
+    def _fetch_raw(self, stock_code: str, stock_name: str | None = None, limit: int = 20) -> tuple[pd.DataFrame, str, list[str]]:
         ak = self._ak()
         attempts = [
             ("akshare:stock_notice_report", "stock_notice_report", {"symbol": stock_code}),
             ("akshare:stock_zh_a_disclosure_report_cninfo", "stock_zh_a_disclosure_report_cninfo", {"symbol": stock_code}),
         ]
-        last_error: Exception | None = None
         errors: list[str] = []
+        saw_response = False
         for source, func_name, kwargs in attempts:
             func = getattr(ak, func_name, None)
             if func is None:
                 errors.append(f"{func_name}: interface not found")
                 continue
             try:
-                raw = func(**kwargs)
-                if raw is None:
-                    return pd.DataFrame(), source, errors
-                return _to_dataframe(raw), source, errors
+                df = _call_akshare(func, kwargs, stock_code)
+                saw_response = True
+                if _has_valid_news_rows(df, stock_code, stock_name, source, True, limit):
+                    return df, source, errors
+                errors.append(f"{func_name}: empty or unparsable announcement data")
             except TypeError:
                 try:
                     raw = func(stock_code)
-                    return _to_dataframe(raw) if raw is not None else pd.DataFrame(), source, errors
+                    df = _to_dataframe(raw) if raw is not None else pd.DataFrame()
+                    saw_response = True
+                    if _has_valid_news_rows(df, stock_code, stock_name, source, True, limit):
+                        return df, source, errors
+                    errors.append(f"{func_name}: empty or unparsable announcement data")
                 except Exception as exc:
-                    last_error = exc
                     errors.append(f"{func_name}: {str(exc)[:200]}")
             except Exception as exc:
-                last_error = exc
                 errors.append(f"{func_name}: {str(exc)[:200]}")
-        raise RuntimeError("; ".join(errors) or str(last_error) or "no supported AkShare announcement interface found")
+        if saw_response:
+            return pd.DataFrame(), self.source, errors
+        raise RuntimeError("; ".join(errors) or "no supported AkShare announcement interface found")
 
 
 def _normalize_news_rows(
@@ -121,6 +126,23 @@ def _parse_time(value: Any) -> datetime | None:
         return pd.to_datetime(value).to_pydatetime()
     except Exception:
         return None
+
+
+def _call_akshare(func, kwargs: dict[str, Any], stock_code: str) -> pd.DataFrame:
+    raw = func(**kwargs)
+    return _to_dataframe(raw) if raw is not None else pd.DataFrame()
+
+
+def _has_valid_news_rows(
+    raw: pd.DataFrame,
+    stock_code: str,
+    stock_name: str | None,
+    source: str,
+    is_announcement: bool,
+    limit: int,
+) -> bool:
+    items = _normalize_news_rows(raw, stock_code, stock_name, source, is_announcement, limit)
+    return bool(items) and any(item.publish_time for item in items)
 
 
 def _to_dataframe(raw: Any) -> pd.DataFrame:

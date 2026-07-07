@@ -1,6 +1,7 @@
 from datetime import datetime
 from pydantic import BaseModel, Field
 from schemas.agent_outputs import IndexOutput, NewsOutput, RiskOutput, StrategyOutput, TechnicalOutput
+from schemas.data_quality import DataQualitySummary
 from schemas.intent import UserIntent
 from schemas.market import DataStatus
 
@@ -24,6 +25,7 @@ class FinalReport(BaseModel):
     selected_index_name: str | None = None
     latest_close: float | None = None
     latest_trade_date: str | None = None
+    data_quality: DataQualitySummary = Field(default_factory=DataQualitySummary)
     agents: AgentBundle
     report_text: str
     rule_report_text: str | None = None

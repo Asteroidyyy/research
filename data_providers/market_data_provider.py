@@ -92,16 +92,19 @@ class MarketDataProvider:
 
     def _status(self, source: str, df: pd.DataFrame, using_cache: bool, data_status: str) -> DataStatus:
         updated_at = None
+        earliest_trade_date = None
         latest_trade_date = None
         if df is not None and not df.empty and "updated_at" in df:
             updated_at = pd.to_datetime(df["updated_at"]).max().to_pydatetime()
         if df is not None and not df.empty and "trade_date" in df:
+            earliest_trade_date = str(df["trade_date"].min())
             latest_trade_date = str(df["trade_date"].max())
         return DataStatus(
             source=source,
             updated_at=updated_at,
             using_cache=using_cache,
             data_status=data_status,
+            earliest_trade_date=earliest_trade_date,
             latest_trade_date=latest_trade_date,
             market_session=get_market_session(),
             daily_bar_note=daily_bar_note(data_status, latest_trade_date, updated_at),

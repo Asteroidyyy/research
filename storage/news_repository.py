@@ -69,21 +69,22 @@ class NewsRepository:
         since = datetime.now() - timedelta(days=days)
         query = """
             SELECT * FROM news_items
-            WHERE stock_code = ? AND updated_at >= ?
+            WHERE stock_code = ?
         """
-        params: list = [stock_code, since.isoformat(timespec="seconds")]
+        params: list = [stock_code]
         if only_announcements:
             query += " AND is_announcement = 1"
         elif not include_announcements:
             query += " AND is_announcement = 0"
         if only_risk_events:
             query += " AND sentiment = 'negative'"
-        query += " ORDER BY is_announcement DESC, COALESCE(publish_time, updated_at) DESC LIMIT ?"
-        params.append(limit)
+        query += " ORDER BY is_announcement DESC, COALESCE(NULLIF(publish_time, ''), updated_at) DESC"
 
         with self._connection() as conn:
             rows = conn.execute(query, params).fetchall()
-        return sort_news_items([_row_to_item(row) for row in rows])
+        items = [_row_to_item(row) for row in rows]
+        recent_items = [item for item in items if _effective_time(item) and _effective_time(item) >= since]
+        return sort_news_items(recent_items)[:limit]
 
     def get_news_stats(self, stock_code: str) -> dict:
         all_items = self.get_recent_news_items(stock_code, days=3650, limit=10000)
@@ -165,3 +166,7 @@ def _parse_time(value: str | None) -> datetime | None:
         return datetime.fromisoformat(value)
     except ValueError:
         return None
+
+
+def _effective_time(item: NewsItem) -> datetime | None:
+    return item.publish_time or item.updated_at

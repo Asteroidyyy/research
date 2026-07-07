@@ -33,12 +33,25 @@ class FakeMarket:
             (),
             {
                 "data": pd.DataFrame() if self.empty_stock else sample_df(),
-                "status": DataStatus(source="fake", data_status=self.stock_status, using_cache=self.using_cache),
+                "status": DataStatus(
+                    source="fake",
+                    data_status=self.stock_status,
+                    using_cache=self.using_cache,
+                    earliest_trade_date="2024-01-01",
+                    latest_trade_date="2024-03-20",
+                ),
             },
         )()
 
     def get_index_daily(self, *args, **kwargs):
-        return type("Result", (), {"data": sample_df(), "status": DataStatus(source="fake", data_status="fresh")})()
+        return type(
+            "Result",
+            (),
+            {
+                "data": sample_df(),
+                "status": DataStatus(source="fake", data_status="fresh", earliest_trade_date="2024-01-01", latest_trade_date="2024-03-20"),
+            },
+        )()
 
 
 class FakeNews:
@@ -101,4 +114,12 @@ def test_report_metadata_contains_agent_outputs():
     report, _, _ = make_workflow(FakeMarket()).run("分析 300442")
     metadata = report.model_dump(mode="json", exclude={"report_text"})
     assert {"technical", "index", "news", "strategy", "risk"}.issubset(metadata["agents"])
+    assert metadata["data_quality"]["kline_start_date"] == "2024-01-01"
     json.dumps(metadata, ensure_ascii=False)
+
+
+def test_report_includes_data_quality_summary():
+    report, _, _ = make_workflow(FakeMarket(stock_status="cache", using_cache=True)).run("分析 300442")
+    assert report.data_quality.stock_market_status == "cache"
+    assert "K 线范围：2024-01-01 至 2024-03-20" in report.rule_report_text
+    assert "个股行情使用缓存" in report.rule_report_text

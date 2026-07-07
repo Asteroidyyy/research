@@ -19,13 +19,22 @@ python -m pytest
 streamlit run app.py
 ```
 
-如果当前开发环境遗留了 `.deps/` 目录，可作为兼容路径运行：
+推荐在干净环境中复现测试：
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+如果当前开发环境遗留了 `.deps/` 目录，且 `.venv` 未安装 pytest，可作为兼容路径运行：
 
 ```bash
 PYTHONPATH=.deps .venv/bin/python -m pytest
 ```
 
-`.deps/` 不是推荐依赖方式；干净环境应通过 `pip install -r requirements.txt` 安装依赖后直接使用 `python -m pytest` 和 `streamlit run app.py`。
+`.deps/` 不是推荐依赖方式；干净环境应通过 `pip install -r requirements-dev.txt` 安装依赖后直接使用 `python -m pytest` 和 `streamlit run app.py`。
 
 ## 环境变量
 

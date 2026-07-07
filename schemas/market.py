@@ -9,6 +9,7 @@ class DataStatus(BaseModel):
     updated_at: Optional[datetime] = None
     using_cache: bool = False
     data_status: Literal["fresh", "cache", "insufficient"] = "insufficient"
+    earliest_trade_date: Optional[str] = None
     latest_trade_date: Optional[str] = None
     market_session: Optional[str] = None
     daily_bar_note: str = ""

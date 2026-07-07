@@ -4,6 +4,7 @@ from llm.client import LLMClient
 from llm.schemas import LLMResult
 from schemas.news import NewsResult
 from schemas.agent_outputs import IndexOutput, NewsOutput, RiskOutput, StrategyOutput, TechnicalOutput
+from schemas.data_quality import DataQualitySummary
 from schemas.intent import UserIntent
 from schemas.market import DataStatus
 from schemas.report import AgentBundle, FinalReport
@@ -25,7 +26,8 @@ class ReportAgent:
         strategy: StrategyOutput,
         risk: RiskOutput,
     ) -> FinalReport:
-        rule_report_text = self._render(intent, stock_status, index_status, news_result, technical, index, news, strategy, risk)
+        data_quality = self._build_data_quality(stock_status, index_status, news_result, technical)
+        rule_report_text = self._render(intent, stock_status, index_status, news_result, technical, index, news, strategy, risk, data_quality)
         llm_result = LLMResult(enabled=False, success=False, warning="LLM disabled")
         if config.USE_LLM:
             llm_result = self.llm_client.enhance_report(
@@ -34,6 +36,7 @@ class ReportAgent:
                     "intent": intent.model_dump(mode="json"),
                     "stock_data_status": stock_status.model_dump(mode="json"),
                     "index_data_status": index_status.model_dump(mode="json"),
+                    "data_quality": data_quality.model_dump(mode="json"),
                     "news_items": [item.model_dump(mode="json") for item in news_result.items[:10]],
                     "agents": {
                         "technical": technical.model_dump(mode="json"),
@@ -56,6 +59,7 @@ class ReportAgent:
             selected_index_name=intent.selected_index_name,
             latest_close=technical.latest_close,
             latest_trade_date=technical.latest_trade_date or stock_status.latest_trade_date,
+            data_quality=data_quality,
             agents=AgentBundle(technical=technical, index=index, news=news, strategy=strategy, risk=risk),
             report_text=report_text,
             rule_report_text=rule_report_text,
@@ -64,7 +68,7 @@ class ReportAgent:
             llm_warning=llm_result.warning,
         )
 
-    def _render(self, intent, stock_status, index_status, news_result, technical, index, news, strategy, risk) -> str:
+    def _render(self, intent, stock_status, index_status, news_result, technical, index, news, strategy, risk, data_quality) -> str:
         stock_label = f"{intent.stock_name or ''} {intent.stock_code or ''}".strip()
         conclusion = f"{stock_label} 当前结论：{strategy.summary} 风控修正后决策为 {risk.revised_decision}。"
         facts = [
@@ -93,6 +97,9 @@ class ReportAgent:
 新闻数据来源：{news_result.source}
 新闻数据更新时间：{self._time(news_result.updated_at)}
 新闻数据状态：{news.data_status}{"；新闻模块当前为占位数据" if news.data_status == "mock" else ""}{"；当前使用缓存，消息面可能不是最新" if news.data_status == "cache" else ""}
+K 线范围：{data_quality.kline_start_date or "未知"} 至 {data_quality.kline_end_date or "未知"}
+最近新闻时间：{data_quality.latest_news_publish_time or "未知"}；最近公告时间：{data_quality.latest_announcement_publish_time or "未知"}
+数据质量提示：{data_quality.warnings or ["暂无额外数据质量提示"]}
 
 【指数环境】
 参考指数：{intent.selected_index_name or "未知"} {intent.selected_index_code or ""}。{intent.selected_index_note}
@@ -133,3 +140,72 @@ class ReportAgent:
         if not value:
             return "未知"
         return value.isoformat(timespec="seconds")
+
+    def _build_data_quality(
+        self,
+        stock_status: DataStatus,
+        index_status: DataStatus,
+        news_result: NewsResult,
+        technical: TechnicalOutput,
+    ) -> DataQualitySummary:
+        warnings: list[str] = []
+        latest_news_time = max((item.publish_time for item in news_result.items if not item.is_announcement and item.publish_time), default=None)
+        latest_announcement_time = max((item.publish_time for item in news_result.items if item.is_announcement and item.publish_time), default=None)
+        latest_any_news_time = max((item.publish_time for item in news_result.items if item.publish_time), default=None)
+
+        if stock_status.using_cache:
+            warnings.append("个股行情使用缓存。")
+        if stock_status.data_status == "insufficient":
+            warnings.append("个股行情数据不足。")
+        if index_status.data_status == "insufficient":
+            warnings.append("指数数据缺失或不足。")
+        if news_result.using_cache or news_result.data_status == "cache":
+            warnings.append("新闻/公告使用缓存，消息面可能不是最新。")
+        if news_result.diagnostics and news_result.diagnostics.get("real_empty"):
+            warnings.append("真实新闻/公告源返回为空。")
+        if news_result.diagnostics and news_result.diagnostics.get("stale_filtered_count"):
+            warnings.append("存在新闻/公告但发布时间较早，未纳入近期事件判断。")
+        if news_result.data_status == "unavailable":
+            warnings.append("新闻源不可用，新闻面分析可信度降低。")
+        if latest_any_news_time and (datetime.now() - latest_any_news_time).days > 30:
+            warnings.append("存在新闻/公告但发布时间较早，未作为近期事件强化判断。")
+        if technical.trend == "数据不足" or technical.confidence < 0.2:
+            warnings.append("技术指标样本不足或可信度偏低。")
+
+        news_source_status = news_result.data_status
+        if news_result.diagnostics and news_result.diagnostics.get("fallback") == "real_empty_cache_fallback":
+            news_source_status = "real_empty_cache_fallback"
+        elif news_result.data_status == "real" and not news_result.items:
+            news_source_status = "real_empty"
+
+        if news_result.data_status == "real" and any(item.is_announcement for item in news_result.items):
+            announcement_status = "real"
+        elif news_result.data_status == "cache" and any(item.is_announcement for item in news_result.items):
+            announcement_status = "cache"
+        elif news_source_status == "real_empty_cache_fallback":
+            announcement_status = "cache"
+        else:
+            announcement_status = "unavailable"
+
+        return DataQualitySummary(
+            stock_market_status=_market_status(stock_status),
+            stock_market_source=stock_status.source,
+            index_market_status=_market_status(index_status),
+            index_market_source=index_status.source,
+            news_source_status=news_source_status,
+            news_source=news_result.source,
+            announcement_source_status=announcement_status,
+            kline_start_date=stock_status.earliest_trade_date,
+            kline_end_date=stock_status.latest_trade_date,
+            latest_news_publish_time=self._time(latest_news_time) if latest_news_time else None,
+            latest_announcement_publish_time=self._time(latest_announcement_time) if latest_announcement_time else None,
+            warnings=warnings,
+        )
+
+
+def _market_status(status: DataStatus) -> str:
+    if status.data_status == "fresh":
+        return "real"
+    if status.data_status == "cache":
+        return "cache"
+    return "unavailable"
